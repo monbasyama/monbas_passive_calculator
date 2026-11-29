@@ -928,9 +928,11 @@ function generatePdfFromParties() {
   });
 }
 
+// ライブラリは外部CDNではなくサイト内のファイルから読み込む。
+// ホーム画面版では外部サイトへの通信が不安定になる場合があるため。
 const PDF_LIBRARY_URLS = [
-  'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
+  'lib/html2canvas.min.js',
+  'lib/jspdf.umd.min.js'
 ];
 
 function loadExternalScript(url, timeoutMs = 20000) {
@@ -970,7 +972,20 @@ function loadExternalScript(url, timeoutMs = 20000) {
   });
 }
 
+function withTimeout(promise, timeoutMs, label) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`timeout: ${label}`)), timeoutMs);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); }
+    );
+  });
+}
+
 async function buildPartyPdfBlob(onProgress) {
+  if (typeof onProgress === 'function') {
+    onProgress('ライブラリを読み込んでいます');
+  }
   for (const url of PDF_LIBRARY_URLS) {
     await loadExternalScript(url);
   }
@@ -999,7 +1014,7 @@ async function buildPartyPdfBlob(onProgress) {
   // スマホ側の上限に当たったり、処理が止まったりするのを避ける。
   for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex += 1) {
     if (typeof onProgress === 'function') {
-      onProgress(`PDFを作成しています…（${sectionIndex + 1}／${sections.length}）`);
+      onProgress(`画像を準備しています（${sectionIndex + 1}／${sections.length}）`);
     }
     const capture = document.createElement('div');
     capture.className = 'pdf-print-content';
@@ -1048,7 +1063,14 @@ async function buildPartyPdfBlob(onProgress) {
         }
       };
       await Promise.all(Array.from(capture.querySelectorAll('img')).map(convertImage));
-      const canvas = await html2canvas(capture, { backgroundColor: '#ffffff', scale: 2, logging: false });
+      if (typeof onProgress === 'function') {
+        onProgress(`ページを描いています（${sectionIndex + 1}／${sections.length}）`);
+      }
+      const canvas = await withTimeout(
+        html2canvas(capture, { backgroundColor: '#ffffff', scale: 2, logging: false }),
+        45000,
+        'render'
+      );
       const pxPerMm = canvas.width / contentWidth;
       const pageHeightPx = Math.max(1, Math.floor(contentHeight * pxPerMm));
       let rendered = 0;
@@ -1080,7 +1102,7 @@ function showPdfProgressOverlay() {
   const box = document.createElement('div');
   box.style.cssText = 'background:#ffffff;color:#111111;border-radius:12px;padding:20px 24px;max-width:82vw;text-align:center;font-size:15px;';
   const status = document.createElement('p');
-  status.textContent = 'PDFを作成しています…';
+  status.textContent = 'ライブラリを読み込んでいます…';
   status.style.cssText = 'margin:0;';
   box.appendChild(status);
   overlay.appendChild(box);
@@ -1114,11 +1136,15 @@ function showPdfProgressOverlay() {
 async function generatePdfFromPartiesStandalone() {
   const progress = showPdfProgressOverlay();
   let blob;
+  let lastStep = 'ライブラリを読み込んでいます';
   try {
-    blob = await buildPartyPdfBlob((text) => progress.setStatus(text));
+    blob = await buildPartyPdfBlob((text) => {
+      lastStep = text;
+      progress.setStatus(`${text}…`);
+    });
   } catch (error) {
     progress.close();
-    alert('PDFの作成に失敗しました。通信環境を確認してもう一度お試しください。');
+    alert(`PDFの作成に失敗しました（${lastStep}の途中で止まりました）。通信環境を確認してもう一度お試しください。`);
     return;
   }
   // iPhone の共有シートは、ボタンを押した直後でないと呼び出しを拒否される。
