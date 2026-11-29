@@ -933,15 +933,29 @@ const PDF_LIBRARY_URLS = [
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
 ];
 
-function loadExternalScript(url) {
+function loadExternalScript(url, timeoutMs = 20000) {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const succeed = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    };
+    const timer = setTimeout(() => fail(new Error(`script load timeout: ${url}`)), timeoutMs);
     const existing = document.querySelector(`script[src="${url}"]`);
     if (existing) {
       if (existing.dataset.loaded === 'true') {
-        resolve();
+        succeed();
       } else {
-        existing.addEventListener('load', () => resolve(), { once: true });
-        existing.addEventListener('error', () => reject(new Error(`script load failed: ${url}`)), { once: true });
+        existing.addEventListener('load', succeed, { once: true });
+        existing.addEventListener('error', () => fail(new Error(`script load failed: ${url}`)), { once: true });
       }
       return;
     }
@@ -949,14 +963,14 @@ function loadExternalScript(url) {
     script.src = url;
     script.addEventListener('load', () => {
       script.dataset.loaded = 'true';
-      resolve();
+      succeed();
     }, { once: true });
-    script.addEventListener('error', () => reject(new Error(`script load failed: ${url}`)), { once: true });
+    script.addEventListener('error', () => fail(new Error(`script load failed: ${url}`)), { once: true });
     document.head.appendChild(script);
   });
 }
 
-async function buildPartyPdfBlob() {
+async function buildPartyPdfBlob(onProgress) {
   for (const url of PDF_LIBRARY_URLS) {
     await loadExternalScript(url);
   }
@@ -966,97 +980,176 @@ async function buildPartyPdfBlob() {
     throw new Error('PDF library unavailable');
   }
 
-  const capture = document.createElement('div');
-  capture.className = 'pdf-print-content';
-  capture.style.cssText = 'position:absolute;left:-10000px;top:0;width:1123px;background:#ffffff;';
-  capture.innerHTML = buildPartyReportHtml();
-  document.body.appendChild(capture);
-  // モンスター画像の配信元は CORS の制限でそのままではキャンバスに取り込めないため、
-  // 画像プロキシ経由で取得し直した画像に差し替えてから取り込む（アイコンも今まで通り表示する）。
-  const objectUrls = [];
-  try {
-    const imageUrlCache = new Map();
-    const fetchImageObjectUrl = (src) => {
-      if (!imageUrlCache.has(src)) {
-        imageUrlCache.set(src, (async () => {
-          const proxyUrl = `https://images.weserv.nl/?url=${encodeURIComponent(src.replace(/^https?:\/\//, ''))}`;
-          const response = await fetch(proxyUrl);
-          if (!response.ok) throw new Error('image fetch failed');
-          const objectUrl = URL.createObjectURL(await response.blob());
-          objectUrls.push(objectUrl);
-          return objectUrl;
-        })());
-      }
-      return imageUrlCache.get(src);
-    };
-    const convertImage = async (image) => {
-      try {
-        image.src = await fetchImageObjectUrl(image.src);
-        await new Promise((resolve) => {
-          if (image.complete && image.naturalWidth > 0) {
-            resolve();
-            return;
-          }
-          image.addEventListener('load', () => resolve(), { once: true });
-          image.addEventListener('error', () => resolve(), { once: true });
-          setTimeout(() => resolve(), 5000);
-        });
-      } catch (error) {
-        image.remove();
-      }
-    };
-    await Promise.all(Array.from(capture.querySelectorAll('img')).map(convertImage));
-    const canvas = await html2canvas(capture, { backgroundColor: '#ffffff', scale: 2, logging: false });
-    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    const margin = 8;
-    const contentWidth = pdf.internal.pageSize.getWidth() - margin * 2;
-    const contentHeight = pdf.internal.pageSize.getHeight() - margin * 2;
-    const pxPerMm = canvas.width / contentWidth;
-    const pageHeightPx = Math.max(1, Math.floor(contentHeight * pxPerMm));
-    let rendered = 0;
-    let pageIndex = 0;
-    while (rendered < canvas.height) {
-      const sliceHeight = Math.min(pageHeightPx, canvas.height - rendered);
-      const pageCanvas = document.createElement('canvas');
-      pageCanvas.width = canvas.width;
-      pageCanvas.height = sliceHeight;
-      const context = pageCanvas.getContext('2d');
-      context.fillStyle = '#ffffff';
-      context.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-      context.drawImage(canvas, 0, rendered, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight);
-      if (pageIndex > 0) pdf.addPage();
-      pdf.addImage(pageCanvas.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, contentWidth, sliceHeight / pxPerMm);
-      rendered += sliceHeight;
-      pageIndex += 1;
-    }
-    return pdf.output('blob');
-  } finally {
-    capture.remove();
-    objectUrls.forEach((url) => URL.revokeObjectURL(url));
+  const template = document.createElement('template');
+  template.innerHTML = buildPartyReportHtml();
+  const styleElement = template.content.querySelector('style');
+  const styleHtml = styleElement ? styleElement.outerHTML : '';
+  const sections = Array.from(template.content.querySelectorAll('.pdf-party'));
+  if (!sections.length) {
+    throw new Error('no party sections');
   }
+
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const margin = 8;
+  const contentWidth = pdf.internal.pageSize.getWidth() - margin * 2;
+  const contentHeight = pdf.internal.pageSize.getHeight() - margin * 2;
+  let isFirstPage = true;
+
+  // パーティーごとに分けて取り込むことで、キャンバスが大きくなりすぎて
+  // スマホ側の上限に当たったり、処理が止まったりするのを避ける。
+  for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex += 1) {
+    if (typeof onProgress === 'function') {
+      onProgress(`PDFを作成しています…（${sectionIndex + 1}／${sections.length}）`);
+    }
+    const capture = document.createElement('div');
+    capture.className = 'pdf-print-content';
+    capture.style.cssText = 'position:absolute;left:-10000px;top:0;width:1123px;background:#ffffff;';
+    capture.innerHTML = styleHtml + sections[sectionIndex].outerHTML;
+    document.body.appendChild(capture);
+    // モンスター画像の配信元は CORS の制限でそのままではキャンバスに取り込めないため、
+    // 画像プロキシ経由で取得し直した画像に差し替えてから取り込む（アイコンも今まで通り表示する）。
+    const objectUrls = [];
+    try {
+      const imageUrlCache = new Map();
+      const fetchImageObjectUrl = (src) => {
+        if (!imageUrlCache.has(src)) {
+          imageUrlCache.set(src, (async () => {
+            const proxyUrl = `https://images.weserv.nl/?url=${encodeURIComponent(src.replace(/^https?:\/\//, ''))}`;
+            // 取得が止まったまま全体が固まらないよう、一定時間で打ち切る。
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 8000);
+            try {
+              const response = await fetch(proxyUrl, { signal: controller.signal });
+              if (!response.ok) throw new Error('image fetch failed');
+              const objectUrl = URL.createObjectURL(await response.blob());
+              objectUrls.push(objectUrl);
+              return objectUrl;
+            } finally {
+              clearTimeout(timer);
+            }
+          })());
+        }
+        return imageUrlCache.get(src);
+      };
+      const convertImage = async (image) => {
+        try {
+          image.src = await fetchImageObjectUrl(image.src);
+          await new Promise((resolve) => {
+            if (image.complete && image.naturalWidth > 0) {
+              resolve();
+              return;
+            }
+            image.addEventListener('load', () => resolve(), { once: true });
+            image.addEventListener('error', () => resolve(), { once: true });
+            setTimeout(() => resolve(), 5000);
+          });
+        } catch (error) {
+          image.remove();
+        }
+      };
+      await Promise.all(Array.from(capture.querySelectorAll('img')).map(convertImage));
+      const canvas = await html2canvas(capture, { backgroundColor: '#ffffff', scale: 2, logging: false });
+      const pxPerMm = canvas.width / contentWidth;
+      const pageHeightPx = Math.max(1, Math.floor(contentHeight * pxPerMm));
+      let rendered = 0;
+      while (rendered < canvas.height) {
+        const sliceHeight = Math.min(pageHeightPx, canvas.height - rendered);
+        const pageCanvas = document.createElement('canvas');
+        pageCanvas.width = canvas.width;
+        pageCanvas.height = sliceHeight;
+        const context = pageCanvas.getContext('2d');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+        context.drawImage(canvas, 0, rendered, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight);
+        if (!isFirstPage) pdf.addPage();
+        isFirstPage = false;
+        pdf.addImage(pageCanvas.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, contentWidth, sliceHeight / pxPerMm);
+        rendered += sliceHeight;
+      }
+    } finally {
+      capture.remove();
+      objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    }
+  }
+  return pdf.output('blob');
+}
+
+function showPdfProgressOverlay() {
+  const overlay = document.createElement('div');
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.45);';
+  const box = document.createElement('div');
+  box.style.cssText = 'background:#ffffff;color:#111111;border-radius:12px;padding:20px 24px;max-width:82vw;text-align:center;font-size:15px;';
+  const status = document.createElement('p');
+  status.textContent = 'PDFを作成しています…';
+  status.style.cssText = 'margin:0;';
+  box.appendChild(status);
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  return {
+    setStatus(text) {
+      status.textContent = text;
+    },
+    showSaveButton(onSave) {
+      status.textContent = 'PDFができました。';
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'primary-btn';
+      saveBtn.textContent = 'PDFを保存する';
+      saveBtn.style.cssText = 'display:block;margin:12px auto 8px;padding:12px 28px;font-size:16px;cursor:pointer;';
+      saveBtn.addEventListener('click', onSave);
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'secondary-btn';
+      closeBtn.textContent = '閉じる';
+      closeBtn.style.cssText = 'display:block;margin:0 auto;padding:8px 20px;cursor:pointer;';
+      closeBtn.addEventListener('click', () => overlay.remove());
+      box.append(saveBtn, closeBtn);
+    },
+    close() {
+      overlay.remove();
+    }
+  };
 }
 
 async function generatePdfFromPartiesStandalone() {
+  const progress = showPdfProgressOverlay();
+  let blob;
   try {
-    const blob = await buildPartyPdfBlob();
-    const fileName = 'パーティー比較.pdf';
-    const file = new File([blob], fileName, { type: 'application/pdf' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file] });
-      return;
-    }
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    blob = await buildPartyPdfBlob((text) => progress.setStatus(text));
   } catch (error) {
-    if (error && error.name === 'AbortError') return;
+    progress.close();
     alert('PDFの作成に失敗しました。通信環境を確認してもう一度お試しください。');
+    return;
   }
+  // iPhone の共有シートは、ボタンを押した直後でないと呼び出しを拒否される。
+  // そのため作成が終わってから「PDFを保存する」ボタンを出し、
+  // そのボタンの操作の中で共有シートを開くようにする。
+  progress.showSaveButton(async () => {
+    const fileName = 'パーティー比較.pdf';
+    try {
+      const file = new File([blob], fileName, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          progress.close();
+          return;
+        } catch (error) {
+          if (error && error.name === 'AbortError') return;
+        }
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      progress.close();
+    } catch (error) {
+      alert('PDFの保存に失敗しました。もう一度お試しください。');
+    }
+  });
 }
 
 const AI_STAT_KEYWORDS = {
