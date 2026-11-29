@@ -1030,7 +1030,8 @@ async function buildPartyPdfBlob(onProgress) {
     if (!pageCanvas || pageCursor === 0) return;
     if (!isFirstPage) pdf.addPage();
     isFirstPage = false;
-    pdf.addImage(pageCanvas.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, contentWidth, contentHeight);
+    // ブラウザ版の印刷に画質を合わせるため、最高画質の JPEG で埋め込む（描画も scale 3 で高解像度化）。
+    pdf.addImage(pageCanvas.toDataURL('image/jpeg', 1.0), 'JPEG', margin, margin, contentWidth, contentHeight);
     pageContext.fillStyle = '#ffffff';
     pageContext.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
     pageCursor = 0;
@@ -1103,7 +1104,7 @@ async function buildPartyPdfBlob(onProgress) {
         onProgress(`ページを描いています（${sectionIndex + 1}／${sections.length}）`);
       }
       const canvas = await withTimeout(
-        html2canvas(capture, { backgroundColor: '#ffffff', scale: 2, logging: false }),
+        html2canvas(capture, { backgroundColor: '#ffffff', scale: 3, logging: false }),
         45000,
         'render'
       );
