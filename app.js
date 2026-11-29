@@ -1009,6 +1009,32 @@ async function buildPartyPdfBlob(onProgress) {
   const contentWidth = pdf.internal.pageSize.getWidth() - margin * 2;
   const contentHeight = pdf.internal.pageSize.getHeight() - margin * 2;
   let isFirstPage = true;
+  // ブラウザ版の印刷と動きを合わせるため、パーティーをページに
+  // 収まる分だけ詰めてから改ページする。そのための作業用キャンバス。
+  let pageCanvas = null;
+  let pageContext = null;
+  let pageHeightPx = 0;
+  let pageCursor = 0;
+  const ensurePageCanvas = (width, pxPerMm) => {
+    if (pageCanvas) return;
+    pageHeightPx = Math.max(1, Math.floor(contentHeight * pxPerMm));
+    pageCanvas = document.createElement('canvas');
+    pageCanvas.width = width;
+    pageCanvas.height = pageHeightPx;
+    pageContext = pageCanvas.getContext('2d');
+    pageContext.fillStyle = '#ffffff';
+    pageContext.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+    pageCursor = 0;
+  };
+  const flushPage = () => {
+    if (!pageCanvas || pageCursor === 0) return;
+    if (!isFirstPage) pdf.addPage();
+    isFirstPage = false;
+    pdf.addImage(pageCanvas.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, contentWidth, contentHeight);
+    pageContext.fillStyle = '#ffffff';
+    pageContext.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+    pageCursor = 0;
+  };
 
   // パーティーごとに分けて取り込むことで、キャンバスが大きくなりすぎて
   // スマホ側の上限に当たったり、処理が止まったりするのを避ける。
@@ -1082,26 +1108,33 @@ async function buildPartyPdfBlob(onProgress) {
         'render'
       );
       const pxPerMm = canvas.width / contentWidth;
-      const pageHeightPx = Math.max(1, Math.floor(contentHeight * pxPerMm));
-      let rendered = 0;
-      while (rendered < canvas.height) {
-        const sliceHeight = Math.min(pageHeightPx, canvas.height - rendered);
-        const pageCanvas = document.createElement('canvas');
-        pageCanvas.width = canvas.width;
-        pageCanvas.height = sliceHeight;
-        const context = pageCanvas.getContext('2d');
-        context.fillStyle = '#ffffff';
-        context.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-        context.drawImage(canvas, 0, rendered, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight);
-        if (!isFirstPage) pdf.addPage();
-        isFirstPage = false;
-        pdf.addImage(pageCanvas.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, contentWidth, sliceHeight / pxPerMm);
-        rendered += sliceHeight;
+      ensurePageCanvas(canvas.width, pxPerMm);
+      // 取り込み時の上下の余白（.pdf-print-content の padding）は、
+      // ページに詰める際に取り除く（ブラウザ版の印刷の詰まり方に合わせる）。
+      const padPx = Math.min(Math.floor(canvas.height / 2), Math.round(6 * pxPerMm));
+      const srcTop = padPx;
+      const srcBottom = canvas.height - padPx;
+      const sectionHeight = srcBottom - srcTop;
+      if (sectionHeight > 0) {
+        // パーティーがページの途中で割れないよう、残りのスペースに
+        // 入りきらなければ次のページの先頭から始める。
+        if (pageCursor > 0 && sectionHeight > pageHeightPx - pageCursor && sectionHeight <= pageHeightPx) {
+          flushPage();
+        }
+        let srcY = srcTop;
+        while (srcY < srcBottom) {
+          if (pageCursor >= pageHeightPx) flushPage();
+          const slice = Math.min(pageHeightPx - pageCursor, srcBottom - srcY);
+          pageContext.drawImage(canvas, 0, srcY, canvas.width, slice, 0, pageCursor, canvas.width, slice);
+          pageCursor += slice;
+          srcY += slice;
+        }
       }
     } finally {
       iframe.remove();
     }
   }
+  flushPage();
   return pdf.output('blob');
 }
 
