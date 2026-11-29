@@ -1004,7 +1004,8 @@ async function buildPartyPdfBlob(onProgress) {
     throw new Error('no party sections');
   }
 
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  // 向きはブラウザ版の印刷に合わせて縦（portrait）にする。
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const margin = 8;
   const contentWidth = pdf.internal.pageSize.getWidth() - margin * 2;
   const contentHeight = pdf.internal.pageSize.getHeight() - margin * 2;
@@ -1047,12 +1048,12 @@ async function buildPartyPdfBlob(onProgress) {
     // 画面全体を複製するとスマホでは処理が重くなり止まってしまうため、
     // レポート部分だけの文書を用意して、そこだけを描く。
     const iframe = document.createElement('iframe');
-    iframe.style.cssText = 'position:absolute;left:-10000px;top:0;width:1123px;height:800px;border:0;';
+    iframe.style.cssText = 'position:absolute;left:-10000px;top:0;width:776px;height:800px;border:0;';
     document.body.appendChild(iframe);
     try {
       const frameDocument = iframe.contentDocument;
       frameDocument.open();
-      frameDocument.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#ffffff;}</style></head><body>${styleHtml}<div class="pdf-print-content" style="width:1123px;background:#ffffff;">${sections[sectionIndex].outerHTML}</div></body></html>`);
+      frameDocument.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#ffffff;}</style></head><body>${styleHtml}<div class="pdf-print-content" style="width:776px;background:#ffffff;">${sections[sectionIndex].outerHTML}</div></body></html>`);
       frameDocument.close();
       const capture = frameDocument.querySelector('.pdf-print-content');
       if (!capture) throw new Error('capture unavailable');
