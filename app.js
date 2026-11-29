@@ -1016,19 +1016,25 @@ async function buildPartyPdfBlob(onProgress) {
     if (typeof onProgress === 'function') {
       onProgress(`画像を準備しています（${sectionIndex + 1}／${sections.length}）`);
     }
-    const capture = document.createElement('div');
-    capture.className = 'pdf-print-content';
-    capture.style.cssText = 'position:absolute;left:-10000px;top:0;width:1123px;background:#ffffff;';
-    capture.innerHTML = styleHtml + sections[sectionIndex].outerHTML;
-    document.body.appendChild(capture);
-    // モンスター画像の配信元は CORS の制限でそのままではキャンバスに取り込めないため、
-    // 画像プロキシ経由で取得し直した画像に差し替えてから取り込む（アイコンも今まで通り表示する）。
-    const objectUrls = [];
+    // アプリ画面とは別の小さな文書（iframe）の中で描く。
+    // 画面全体を複製するとスマホでは処理が重くなり止まってしまうため、
+    // レポート部分だけの文書を用意して、そこだけを描く。
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'position:absolute;left:-10000px;top:0;width:1123px;height:800px;border:0;';
+    document.body.appendChild(iframe);
     try {
-      const imageUrlCache = new Map();
-      const fetchImageObjectUrl = (src) => {
-        if (!imageUrlCache.has(src)) {
-          imageUrlCache.set(src, (async () => {
+      const frameDocument = iframe.contentDocument;
+      frameDocument.open();
+      frameDocument.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#ffffff;}</style></head><body>${styleHtml}<div class="pdf-print-content" style="width:1123px;background:#ffffff;">${sections[sectionIndex].outerHTML}</div></body></html>`);
+      frameDocument.close();
+      const capture = frameDocument.querySelector('.pdf-print-content');
+      if (!capture) throw new Error('capture unavailable');
+      // モンスター画像の配信元は CORS の制限でそのままではキャンバスに取り込めないため、
+      // 画像プロキシ経由で取得し、データURLに変換してから差し替える（アイコンも今まで通り表示する）。
+      const imageDataCache = new Map();
+      const fetchImageDataUrl = (src) => {
+        if (!imageDataCache.has(src)) {
+          imageDataCache.set(src, (async () => {
             const proxyUrl = `https://images.weserv.nl/?url=${encodeURIComponent(src.replace(/^https?:\/\//, ''))}`;
             // 取得が止まったまま全体が固まらないよう、一定時間で打ち切る。
             const controller = new AbortController();
@@ -1036,19 +1042,23 @@ async function buildPartyPdfBlob(onProgress) {
             try {
               const response = await fetch(proxyUrl, { signal: controller.signal });
               if (!response.ok) throw new Error('image fetch failed');
-              const objectUrl = URL.createObjectURL(await response.blob());
-              objectUrls.push(objectUrl);
-              return objectUrl;
+              const blob = await response.blob();
+              return await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.addEventListener('load', () => resolve(reader.result));
+                reader.addEventListener('error', () => reject(new Error('image read failed')));
+                reader.readAsDataURL(blob);
+              });
             } finally {
               clearTimeout(timer);
             }
           })());
         }
-        return imageUrlCache.get(src);
+        return imageDataCache.get(src);
       };
       const convertImage = async (image) => {
         try {
-          image.src = await fetchImageObjectUrl(image.src);
+          image.src = await fetchImageDataUrl(image.src);
           await new Promise((resolve) => {
             if (image.complete && image.naturalWidth > 0) {
               resolve();
@@ -1089,8 +1099,7 @@ async function buildPartyPdfBlob(onProgress) {
         rendered += sliceHeight;
       }
     } finally {
-      capture.remove();
-      objectUrls.forEach((url) => URL.revokeObjectURL(url));
+      iframe.remove();
     }
   }
   return pdf.output('blob');
