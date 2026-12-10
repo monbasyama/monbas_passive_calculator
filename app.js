@@ -343,8 +343,8 @@ function calculatePartyTotal(party) {
 function getPassiveBonuses(party, targetSlotIndex, targetMonster) {
   const bonuses = Object.fromEntries(PASSIVE_STATS.map(({ key }) => [key, 0]));
 
-  party.slots.forEach((sourceId, sourceSlotIndex) => {
-    if (!sourceId || sourceSlotIndex === targetSlotIndex) return;
+  party.slots.forEach((sourceId) => {
+    if (!sourceId) return;
 
     const sourceMonster = monsters.find((monster) => monster.id === sourceId);
     if (!sourceMonster) return;
@@ -621,14 +621,14 @@ function renderParties() {
                         <td>${escapeHtml(monster.element || '未設定')}</td>
                         <td>${escapeHtml(formatPassiveTargets(monster))}</td>
                         ${PASSIVE_STATS.map(({ key }) => {
-                          const individual = Number(monster[key]) || 0;
+                          const individual = getCombinedPassiveStat(monster, key);
                           const bonus = bonuses[key];
                           return `
                             <td>
                               <span class="passive-value-equation">
                                 <span>${individual}</span>
                                 <span class="passive-value-bonus">+${bonus}</span>
-                                <strong>${individual + bonus}</strong>
+                                <strong>${bonus}</strong>
                               </span>
                             </td>
                           `;
@@ -881,9 +881,9 @@ function buildPartyReportHtml() {
           <td>${escapeHtml(monster.element || '未設定')}</td>
           <td>${escapeHtml(formatPassiveTargets(monster))}</td>
           ${PASSIVE_STATS.map(({ key }) => {
-            const individual = Number(monster[key]) || 0;
+            const individual = getCombinedPassiveStat(monster, key);
             const bonus = bonuses[key];
-            return `<td class="passive-value-cell passive-value-individual">${individual}</td><td class="passive-value-cell passive-value-bonus">${bonus}</td><td class="passive-value-cell passive-value-total">${individual + bonus}</td>`;
+            return `<td class="passive-value-cell passive-value-individual">${individual}</td><td class="passive-value-cell passive-value-bonus">${bonus}</td><td class="passive-value-cell passive-value-total">${bonus}</td>`;
           }).join('')}
         </tr>
       `;
@@ -1370,7 +1370,7 @@ function scorePartyForStats(slotIds, statKeys, single = false, focusId = '') {
     const monster = monsters.find((m) => m.id === id);
     if (!monster) return 0;
     const bonuses = getPassiveBonuses(party, index, monster);
-    return statKeys.reduce((s, key) => s + (Number(monster[key]) || 0) + bonuses[key], 0);
+    return statKeys.reduce((s, key) => s + bonuses[key], 0);
   });
   if (focusId) {
     const focusValue = values[slotIds.indexOf(focusId)] || 0;
