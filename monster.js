@@ -138,6 +138,7 @@ const MONSTER_IMAGE_URLS = {
   '春暁スサノオ': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9WeDdJTWpWTy5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   '暴君花嫁スカジ': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC85TGlaZjFsYi5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   '服部半蔵': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9oaFFYeGVTMS5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
+  '服部隊長': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9wTDVjb1M4US5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   '未知との遭遇ブラフマー': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9vTjBERVZORy5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   '本気Dオオゲツヒメ': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9MYzRTUEFWcy5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   '本気グレープ': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC93em1ZY3duUy5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
@@ -321,6 +322,7 @@ const MONSTER_WIKI_URLS = {
   '春暁スサノオ': 'https://gamerch.com/monbas/240243',
   '暴君花嫁スカジ': 'https://gamerch.com/monbas/770256',
   '服部半蔵': 'https://gamerch.com/monbas/972210',
+  '服部隊長': 'https://gamerch.com/monbas/1041475',
   '未知との遭遇ブラフマー': 'https://gamerch.com/monbas/652347',
   '本気Dオオゲツヒメ': 'https://gamerch.com/monbas/941847',
   '本気グレープ': 'https://gamerch.com/monbas/759925',
@@ -504,6 +506,7 @@ const MONSTER_DATA = `
 春暁スサノオ|神族|雷|雷|10|0|15|5|0|0
 暴君花嫁スカジ|魔神|水|魔神|10|10|0|20|0|0
 服部半蔵|異端|光|聖人＆異端|10|0|15|0|0|0
+服部隊長|異端|光|異端＆聖人|5|20|0|25|0|0|光|5|0|18|0|0|0
 未知との遭遇ブラフマー|魔神|雷|雷|0|0|0|20|20|0
 本気Dオオゲツヒメ|聖人|光|聖人|0|0|0|60|0|0
 本気グレープ|異端|闇|異端|0|0|35|0|0|0
@@ -546,19 +549,33 @@ const MONSTER_DATA = `
 望月千代女|異端|風|パッシブなし|0|0|0|0|0|0
 タミエル|飛天|光|パッシブなし|0|0|0|0|0|0
 `.trim().split('\n').map((row, index) => {
-  const [name, race, element, targets, attack, defense, agility, hp, sp, crt] = row.split('|');
+  const [
+    name, race, element, targets, attack, defense, agility, hp, sp, crt,
+    secondTargets, secondAttack, secondDefense, secondAgility, secondHp, secondSp, secondCrt
+  ] = row.split('|');
+  const parseTargets = (value) => (!value || value === 'パッシブなし' ? [] : value.split(/[＆・]/u));
   return {
     id: `monster-supplied-${name}`,
     name,
     race,
     element,
-    passiveTarget: targets === 'パッシブなし' ? [] : targets.split(/[＆・]/u),
+    passiveTarget: parseTargets(targets),
     attack: Number(attack),
     defense: Number(defense),
     agility: Number(agility),
     hp: Number(hp),
     sp: Number(sp),
     crt: Number(crt),
+    // 第2パッシブは任意項目。無い行は従来どおり null として扱う。
+    secondPassive: secondTargets ? {
+      target: parseTargets(secondTargets),
+      attack: Number(secondAttack) || 0,
+      defense: Number(secondDefense) || 0,
+      agility: Number(secondAgility) || 0,
+      hp: Number(secondHp) || 0,
+      sp: Number(secondSp) || 0,
+      crt: Number(secondCrt) || 0
+    } : null,
     wikiUrl: MONSTER_WIKI_URLS[name] || '',
     imageUrl: MONSTER_IMAGE_URLS[name] || ''
   };

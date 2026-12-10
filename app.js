@@ -37,6 +37,97 @@ function createNewParty() {
   };
 }
 
+function normalizeSecondPassive(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+
+  const target = Array.isArray(value.target)
+    ? value.target.filter((item) => typeof item === 'string')
+    : [];
+  const secondPassive = {
+    target,
+    attack: Number(value.attack) || 0,
+    defense: Number(value.defense) || 0,
+    agility: Number(value.agility) || 0,
+    hp: Number(value.hp) || 0,
+    sp: Number(value.sp) || 0,
+    crt: Number(value.crt) || 0
+  };
+
+  return target.length || PASSIVE_STATS.some(({ key }) => secondPassive[key] !== 0)
+    ? secondPassive
+    : null;
+}
+
+function getSecondPassive(monster) {
+  return normalizeSecondPassive(monster && monster.secondPassive);
+}
+
+function getAllPassiveTargets(monster) {
+  const secondPassive = getSecondPassive(monster);
+  return [
+    ...(Array.isArray(monster.passiveTarget) ? monster.passiveTarget : []),
+    ...(secondPassive ? secondPassive.target : [])
+  ];
+}
+
+function monsterHasPassiveTarget(monster, target) {
+  return getAllPassiveTargets(monster).includes(target);
+}
+
+function formatPassiveTargets(monster, separator = '、') {
+  const firstTargets = Array.isArray(monster.passiveTarget) ? monster.passiveTarget : [];
+  const secondPassive = getSecondPassive(monster);
+  const firstText = firstTargets.join(separator) || 'なし';
+  if (!secondPassive) return firstText;
+  return `${firstText}（第2: ${secondPassive.target.join(separator) || 'なし'}）`;
+}
+
+function renderSecondPassiveSummary(monster) {
+  const secondPassive = getSecondPassive(monster);
+  if (!secondPassive) return '';
+  return `
+        <div class="monster-details">
+          <span class="tag">第2パッシブ対象: ${escapeHtml(secondPassive.target.join(', ') || 'なし')}</span>
+        </div>
+        <div class="monster-stats">
+          <span>第2攻撃: ${secondPassive.attack}</span>
+          <span>第2防御: ${secondPassive.defense}</span>
+          <span>第2素早さ: ${secondPassive.agility}</span>
+          <span>第2HP: ${secondPassive.hp}</span>
+          <span>第2SP: ${secondPassive.sp}</span>
+          <span>第2Crt: ${secondPassive.crt}</span>
+        </div>`;
+}
+
+function renderSecondPassiveDetail(monster) {
+  const secondPassive = getSecondPassive(monster);
+  if (!secondPassive) return '';
+  return `
+                    <div class="monster-passive-target">
+                      <span class="tag">第2パッシブ対象: ${escapeHtml(secondPassive.target.join('、') || 'なし')}</span>
+                    </div>
+                    <table class="monster-passive-table">
+                      <thead>
+                        <tr>${PASSIVE_STATS.map(({ shortLabel }) => `<th scope="col">${shortLabel}</th>`).join('')}</tr>
+                      </thead>
+                      <tbody>
+                        <tr>${PASSIVE_STATS.map(({ key }) => `<td>${Number(secondPassive[key]) || 0}</td>`).join('')}</tr>
+                      </tbody>
+                    </table>`;
+}
+
+function getCombinedPassiveStat(monster, key) {
+  const secondPassive = getSecondPassive(monster);
+  return (Number(monster[key]) || 0) + (secondPassive ? Number(secondPassive[key]) || 0 : 0);
+}
+
+function formatCatalogStat(monster, key) {
+  const value = Number(monster[key]) || 0;
+  const secondPassive = getSecondPassive(monster);
+  const secondValue = secondPassive ? Number(secondPassive[key]) || 0 : 0;
+  return secondValue !== 0 ? `${value}（第2:${secondValue}）` : String(value);
+}
+
 function sanitizeMonsters(data) {
   if (!Array.isArray(data) || data.length === 0) return [...MONSTER_DATA];
 
@@ -55,6 +146,7 @@ function sanitizeMonsters(data) {
         hp: Number(monster.hp) || 0,
         sp: Number(monster.sp) || 0,
         crt: Number(monster.crt) || 0,
+        secondPassive: normalizeSecondPassive(monster.secondPassive),
         wikiUrl: sanitizeUrl(monster.wikiUrl),
         imageUrl: sanitizeUrl(monster.imageUrl)
       };
@@ -208,6 +300,12 @@ function getUi() {
     monsterHpInput: document.getElementById('monster-hp'),
     monsterSpInput: document.getElementById('monster-sp'),
     monsterCrtInput: document.getElementById('monster-crt'),
+    monsterSecondAttackInput: document.getElementById('monster-second-attack'),
+    monsterSecondDefenseInput: document.getElementById('monster-second-defense'),
+    monsterSecondAgilityInput: document.getElementById('monster-second-agility'),
+    monsterSecondHpInput: document.getElementById('monster-second-hp'),
+    monsterSecondSpInput: document.getElementById('monster-second-sp'),
+    monsterSecondCrtInput: document.getElementById('monster-second-crt'),
     monsterWikiUrlInput: document.getElementById('monster-wiki-url'),
     monsterImageUrlInput: document.getElementById('monster-image-url')
   };
@@ -234,7 +332,11 @@ function calculatePartyTotal(party) {
     const selectedMonster = monsters.find((monster) => monster.id === selectedId);
     if (!selectedMonster) return sum;
 
-    return sum + (selectedMonster.attack + selectedMonster.defense + selectedMonster.agility + selectedMonster.hp + selectedMonster.sp + selectedMonster.crt);
+    const secondPassive = getSecondPassive(selectedMonster);
+    const secondTotal = secondPassive
+      ? PASSIVE_STATS.reduce((total, { key }) => total + (Number(secondPassive[key]) || 0), 0)
+      : 0;
+    return sum + (selectedMonster.attack + selectedMonster.defense + selectedMonster.agility + selectedMonster.hp + selectedMonster.sp + selectedMonster.crt) + secondTotal;
   }, 0);
 }
 
@@ -247,13 +349,17 @@ function getPassiveBonuses(party, targetSlotIndex, targetMonster) {
     const sourceMonster = monsters.find((monster) => monster.id === sourceId);
     if (!sourceMonster) return;
 
-    const matchesRace = sourceMonster.passiveTarget.includes(targetMonster.race);
-    const matchesElement = sourceMonster.passiveTarget.includes(targetMonster.element);
-    if (!matchesRace && !matchesElement) return;
+    const addPassive = (targets, stats) => {
+      if (!Array.isArray(targets)) return;
+      if (!targets.includes(targetMonster.race) && !targets.includes(targetMonster.element)) return;
+      PASSIVE_STATS.forEach(({ key }) => {
+        bonuses[key] += Number(stats[key]) || 0;
+      });
+    };
 
-    PASSIVE_STATS.forEach(({ key }) => {
-      bonuses[key] += Number(sourceMonster[key]) || 0;
-    });
+    addPassive(sourceMonster.passiveTarget, sourceMonster);
+    const secondPassive = getSecondPassive(sourceMonster);
+    if (secondPassive) addPassive(secondPassive.target, secondPassive);
   });
 
   return bonuses;
@@ -308,6 +414,7 @@ function renderMonsterSearchResults() {
           <span>SP: ${monster.sp}</span>
           <span>Crt: ${monster.crt}</span>
         </div>
+        ${renderSecondPassiveSummary(monster)}
         ${monster.wikiUrl ? `<a class="monster-wiki-link" href="${escapeHtml(monster.wikiUrl)}" target="_blank" rel="noopener noreferrer">Wikiリンク</a>` : ''}
       </div>
 
@@ -332,7 +439,7 @@ function renderMonsterSearchResults() {
       if (ui2.monsterElementInput) ui2.monsterElementInput.value = monster.element;
       
       // チェックボックスをリセット
-      document.querySelectorAll('input[name="passive-race"], input[name="passive-element"]').forEach(checkbox => {
+      document.querySelectorAll('input[name="passive-race"], input[name="passive-element"], input[name="second-passive-race"], input[name="second-passive-element"]').forEach(checkbox => {
         checkbox.checked = false;
       });
 
@@ -342,12 +449,26 @@ function renderMonsterSearchResults() {
         if (checkbox) checkbox.checked = true;
       });
 
+      const secondPassive = getSecondPassive(monster);
+      if (secondPassive) {
+        secondPassive.target.forEach(target => {
+          const checkbox = document.querySelector(`input[name="second-passive-race"][value="${target}"], input[name="second-passive-element"][value="${target}"]`);
+          if (checkbox) checkbox.checked = true;
+        });
+      }
+
       if (ui2.monsterAttackInput) ui2.monsterAttackInput.value = monster.attack;
       if (ui2.monsterDefenseInput) ui2.monsterDefenseInput.value = monster.defense;
       if (ui2.monsterAgilityInput) ui2.monsterAgilityInput.value = monster.agility;
       if (ui2.monsterHpInput) ui2.monsterHpInput.value = monster.hp;
       if (ui2.monsterSpInput) ui2.monsterSpInput.value = monster.sp;
       if (ui2.monsterCrtInput) ui2.monsterCrtInput.value = monster.crt;
+      if (ui2.monsterSecondAttackInput) ui2.monsterSecondAttackInput.value = secondPassive ? secondPassive.attack : 0;
+      if (ui2.monsterSecondDefenseInput) ui2.monsterSecondDefenseInput.value = secondPassive ? secondPassive.defense : 0;
+      if (ui2.monsterSecondAgilityInput) ui2.monsterSecondAgilityInput.value = secondPassive ? secondPassive.agility : 0;
+      if (ui2.monsterSecondHpInput) ui2.monsterSecondHpInput.value = secondPassive ? secondPassive.hp : 0;
+      if (ui2.monsterSecondSpInput) ui2.monsterSecondSpInput.value = secondPassive ? secondPassive.sp : 0;
+      if (ui2.monsterSecondCrtInput) ui2.monsterSecondCrtInput.value = secondPassive ? secondPassive.crt : 0;
       if (ui2.monsterWikiUrlInput) ui2.monsterWikiUrlInput.value = monster.wikiUrl || '';
       if (ui2.monsterImageUrlInput) ui2.monsterImageUrlInput.value = monster.imageUrl || '';
 
@@ -458,6 +579,7 @@ function renderParties() {
                         <tr>${PASSIVE_STATS.map(({ key }) => `<td>${Number(selectedMonster[key]) || 0}</td>`).join('')}</tr>
                       </tbody>
                     </table>
+                    ${renderSecondPassiveDetail(selectedMonster)}
                     <button
                       type="button"
                       class="ghost-btn clear-monster-btn"
@@ -497,7 +619,7 @@ function renderParties() {
                         </th>
                         <td>${escapeHtml(monster.race || '未設定')}</td>
                         <td>${escapeHtml(monster.element || '未設定')}</td>
-                        <td>${escapeHtml(monster.passiveTarget.join('、') || 'なし')}</td>
+                        <td>${escapeHtml(formatPassiveTargets(monster))}</td>
                         ${PASSIVE_STATS.map(({ key }) => {
                           const individual = Number(monster[key]) || 0;
                           const bonus = bonuses[key];
@@ -676,7 +798,7 @@ function resetMonsterForm() {
   if (ui.monsterSearchInput) ui.monsterSearchInput.value = '';
   
   // チェックボックスをリセット
-  document.querySelectorAll('input[name="passive-race"], input[name="passive-element"]').forEach(checkbox => {
+  document.querySelectorAll('input[name="passive-race"], input[name="passive-element"], input[name="second-passive-race"], input[name="second-passive-element"]').forEach(checkbox => {
     checkbox.checked = false;
   });
   
@@ -757,7 +879,7 @@ function buildPartyReportHtml() {
           <th scope="row">${escapeHtml(monster.name)}</th>
           <td>${escapeHtml(monster.race || '未設定')}</td>
           <td>${escapeHtml(monster.element || '未設定')}</td>
-          <td>${escapeHtml(monster.passiveTarget.join('、') || 'なし')}</td>
+          <td>${escapeHtml(formatPassiveTargets(monster))}</td>
           ${PASSIVE_STATS.map(({ key }) => {
             const individual = Number(monster[key]) || 0;
             const bonus = bonuses[key];
@@ -1273,7 +1395,7 @@ function optimizeParty(pool, statKeys, fixedIds = [], single = false, condition 
     const tieBreak = condition.min === -Infinity ? -total : total;
     return { score: satisfied, rank: Math.min(satisfied, condition.count) * 1e7 + satisfied * 1e4 + tieBreak };
   };
-  const ranked = [...pool].sort((a, b) => statKeys.reduce((s, k) => s + b[k] - a[k], 0));
+  const ranked = [...pool].sort((a, b) => statKeys.reduce((s, k) => s + getCombinedPassiveStat(b, k) - getCombinedPassiveStat(a, k), 0));
   let best = null;
   let bestEval = { score: -1, rank: -Infinity };
 
@@ -1312,10 +1434,10 @@ function optimizeParty(pool, statKeys, fixedIds = [], single = false, condition 
 function buildTopParties(statKeys, targets = [], excludedIds = new Set(), count = 3, includedIds = [], single = false, condition = null, focusId = '') {
   const focus = monsters.find((m) => m.id === focusId);
   const pool = monsters.filter((m) => !excludedIds.has(m.id)
-    && (!focus || m.passiveTarget.includes(focus.race) || m.passiveTarget.includes(focus.element))
+    && (!focus || monsterHasPassiveTarget(m, focus.race) || monsterHasPassiveTarget(m, focus.element))
     && !includedIds.includes(m.id)
-    && (condition || statKeys.some((key) => m[key] > 0))
-    && (!targets.length || targets.some((t) => m.passiveTarget.includes(t))));
+    && (condition || statKeys.some((key) => getCombinedPassiveStat(m, key) > 0))
+    && (!targets.length || targets.some((t) => monsterHasPassiveTarget(m, t))));
 
   const first = optimizeParty(pool, statKeys, includedIds, single, condition, focusId);
   if (!first) return [];
@@ -1710,12 +1832,14 @@ function renderMonsterCatalogResults() {
     const nameMatches = monster.name.toLocaleLowerCase().includes(nameQuery);
     const raceMatches = !races.length || races.includes(monster.race);
     const elementMatches = !elements.length || elements.includes(monster.element);
-    const passiveRaceMatches = !passiveRaces.length || passiveRaces.every((target) => monster.passiveTarget.includes(target));
-    const passiveElementMatches = !passiveElements.length || passiveElements.every((target) => monster.passiveTarget.includes(target));
+    const passiveRaceMatches = !passiveRaces.length || passiveRaces.every((target) => monsterHasPassiveTarget(monster, target));
+    const passiveElementMatches = !passiveElements.length || passiveElements.every((target) => monsterHasPassiveTarget(monster, target));
+    const secondPassive = getSecondPassive(monster);
     const statsMatch = PASSIVE_STATS.every(({ key }) => {
-      const value = Number(monster[key]) || 0;
+      const values = [Number(monster[key]) || 0];
+      if (secondPassive) values.push(Number(secondPassive[key]) || 0);
       const { min, max } = ranges[key];
-      return (min === null || value >= min) && (max === null || value <= max);
+      return values.some((value) => (min === null || value >= min) && (max === null || value <= max));
     });
 
     return nameMatches && raceMatches && elementMatches && passiveRaceMatches && passiveElementMatches && statsMatch;
@@ -1736,8 +1860,8 @@ function renderMonsterCatalogResults() {
           <th scope="row">${escapeHtml(monster.name)}</th>
           <td>${escapeHtml(monster.race || '未設定')}</td>
           <td>${escapeHtml(monster.element || '未設定')}</td>
-          <td>${escapeHtml(monster.passiveTarget.join('、') || 'なし')}</td>
-          ${PASSIVE_STATS.map(({ key }) => `<td>${Number(monster[key]) || 0}</td>`).join('')}
+          <td>${escapeHtml(formatPassiveTargets(monster))}</td>
+          ${PASSIVE_STATS.map(({ key }) => `<td>${escapeHtml(formatCatalogStat(monster, key))}</td>`).join('')}
         </tr>
       `;
     }).join('')
@@ -1781,6 +1905,22 @@ function initializeMonsterPage() {
       const hp = Number(ui.monsterHpInput ? ui.monsterHpInput.value : 0);
       const sp = Number(ui.monsterSpInput ? ui.monsterSpInput.value : 0);
       const crt = Number(ui.monsterCrtInput ? ui.monsterCrtInput.value : 0);
+
+      // 第2パッシブ対象と数値を収集
+      const secondPassiveTarget = [];
+      document.querySelectorAll('input[name="second-passive-race"]:checked, input[name="second-passive-element"]:checked').forEach(checkbox => {
+        secondPassiveTarget.push(checkbox.value);
+      });
+      const secondPassive = normalizeSecondPassive({
+        target: secondPassiveTarget,
+        attack: Number(ui.monsterSecondAttackInput ? ui.monsterSecondAttackInput.value : 0),
+        defense: Number(ui.monsterSecondDefenseInput ? ui.monsterSecondDefenseInput.value : 0),
+        agility: Number(ui.monsterSecondAgilityInput ? ui.monsterSecondAgilityInput.value : 0),
+        hp: Number(ui.monsterSecondHpInput ? ui.monsterSecondHpInput.value : 0),
+        sp: Number(ui.monsterSecondSpInput ? ui.monsterSecondSpInput.value : 0),
+        crt: Number(ui.monsterSecondCrtInput ? ui.monsterSecondCrtInput.value : 0)
+      });
+
       const wikiUrl = sanitizeUrl(ui.monsterWikiUrlInput ? ui.monsterWikiUrlInput.value : '');
       const imageUrl = sanitizeUrl(ui.monsterImageUrlInput ? ui.monsterImageUrlInput.value : '');
 
@@ -1812,6 +1952,7 @@ function initializeMonsterPage() {
           targetMonster.hp = hp;
           targetMonster.sp = sp;
           targetMonster.crt = crt;
+          targetMonster.secondPassive = secondPassive;
           targetMonster.wikiUrl = wikiUrl;
           targetMonster.imageUrl = imageUrl;
         }
@@ -1828,6 +1969,7 @@ function initializeMonsterPage() {
           hp,
           sp,
           crt,
+          secondPassive,
           wikiUrl,
           imageUrl
         });
