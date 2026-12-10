@@ -45,6 +45,7 @@ const MONSTER_IMAGE_URLS = {
   'サレオス': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9sWkFNSFlXWS5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   'サレオスの姉御': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9RYmdJVDVoeC5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   'サタン': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9ZZUUzem1qSy5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
+  'サンタ・百々目鬼': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9EcW90RkRKSS5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   'サンタヘスティアー': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9xaE5oaGhySy5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   'シスター・オーディン': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9jOXJRbHRERy5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   'ジングルケロ・タニグク': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9UUHJWZFFhaC5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
@@ -229,6 +230,7 @@ const MONSTER_WIKI_URLS = {
   'サレオス': 'https://gamerch.com/monbas/878876',
   'サレオスの姉御': 'https://gamerch.com/monbas/961928',
   'サタン': 'https://gamerch.com/monbas/272265',
+  'サンタ・百々目鬼': 'https://gamerch.com/monbas/1041476',
   'サンタヘスティアー': 'https://gamerch.com/monbas/890510',
   'シスター・オーディン': 'https://gamerch.com/monbas/946323',
   'ジングルケロ・タニグク': 'https://gamerch.com/monbas/814992',
@@ -413,6 +415,7 @@ const MONSTER_DATA = `
 サレオス|魔神|水|水|12|8|0|15|7|0
 サレオスの姉御|魔神|火|火＆水|16|10|0|25|0|0
 サタン|魔神|闇|パッシブなし|0|0|0|0|0|0
+サンタ・百々目鬼|鬼族|無|鬼族＆魔神|8|15|0|22|18|0
 サンタヘスティアー|神族|水|火＆水|5|10|0|15|15|0
 シスター・オーディン|神族|闇|光＆闇|8|0|10|15|25|0
 ジングルケロ・タニグク|神族|光|水＆光|10|0|12|0|0|0
