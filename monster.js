@@ -75,6 +75,7 @@ const MONSTER_IMAGE_URLS = {
   'ネヴァン': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9YSkN6VlcyTS5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   'ノトス': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9kZk9ySUR2bi5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   'ハツヒノメイデン': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9UbE1zNHlGVi5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
+  '初詣ート火雷大神': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9qV1VYU0hxQS5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   'バカンスメイデン': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9mZDFNMEhWWC5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   'バラキエル': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC8yVVBIbjNpWS5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
   'フォカロル': 'https://cdn.gamerch.com/resize/eyJidWNrZXQiOiJnYW1lcmNoLWltZy1jb250ZW50cyIsImtleSI6Indpa2lcLzEzODZcL2VudHJ5XC9nb2d3NkhDaC5wbmciLCJlZGl0cyI6eyJ3ZWJwIjp7InF1YWxpdHkiOjg1fSwidG9Gb3JtYXQiOiJ3ZWJwIn19',
@@ -260,6 +261,7 @@ const MONSTER_WIKI_URLS = {
   'ネヴァン': 'https://gamerch.com/monbas/991423',
   'ノトス': 'https://gamerch.com/monbas/276525',
   'ハツヒノメイデン': 'https://gamerch.com/monbas/817783',
+  '初詣ート火雷大神': 'https://gamerch.com/monbas/1047635',
   'バカンスメイデン': 'https://gamerch.com/monbas/382606',
   'バラキエル': 'https://gamerch.com/monbas/478729',
   'フォカロル': 'https://gamerch.com/monbas/982934',
@@ -445,6 +447,7 @@ const MONSTER_DATA = `
 ネヴァン|魔神|闇|闇|8|0|16|0|0|0
 ノトス|神族|風|風|4|4|4|4|4|0
 ハツヒノメイデン|魔神|火|火＆光|10|15|0|20|0|0
+初詣ート火雷大神|魔神|火|鬼族＆魔神|15|0|0|25|12|0
 バカンスメイデン|魔神|水|水＆光|8|10|0|10|0|0
 バラキエル|神族|雷|雷|8|0|12|0|0|6
 フォカロル|魔神|風|水＆風|5|0|16|0|10|0
